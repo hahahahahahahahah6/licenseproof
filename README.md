@@ -47,8 +47,7 @@ license it's under?).
 ## Quickstart
 
 ```bash
-pip install licenseproof  # PyPI upload pending rate limits; from source meanwhile:
-# git clone https://github.com/hahahahahahahahah6/licenseproof && pip install ./licenseproof
+pip install licenseproof
 licenseproof check --wheel dist/mypackage-1.0-py3-none-any.whl
 ```
 
@@ -65,26 +64,29 @@ licenseproof check --sdist dist/mypackage-1.0.tar.gz
 licenseproof check --package mypackage          # installed distribution
 licenseproof check --wheel dist/x.whl --require-spdx
 licenseproof check --wheel dist/x.whl --format json
+licenseproof check --wheel dist/x.whl --sdist dist/x.tar.gz --package mypackage
 ```
 
-Exit codes: `0` clean, `1` problems found, `2` errors (unreadable artifact, bad args).
+Sources can be repeated and mixed; artifacts are checked in command-line order. Multiple results use separate text blocks with a final summary, or a JSON list. Read errors go to stderr and do not stop other checks. Exit codes: `0` clean, `1` problems found, `2` errors (unreadable artifact, bad args, or broken pipe).
 
 ## Verdicts
 
 | Verdict | Meaning | Fails? |
 |---|---|---|
-| `LICENSE_OK` | a `License-Expression` field is present (presence only — the expression is not semantically validated against the SPDX list); any `License-File` references exist in the dist | no |
+| `LICENSE_OK` | a syntactically valid `License-Expression` is present; any `License-File` references resolve to non-empty files | no |
+| `INVALID_LICENSE_EXPRESSION` | invalid syntax or duplicate non-placeholder expression headers | yes |
 | `LEGACY_LICENSE` | only old-style license info — free-text `License:` field, trove classifiers, and/or undeclared license text files; no `License-Expression` | only with `--require-spdx` |
 | `MISSING_LICENSE` | no license metadata *and* no license text files in the dist | yes |
-| `LICENSE_FILE_MISSING` | `License-File` metadata references files absent from the dist | yes |
+| `LICENSE_FILE_MISSING` | `License-File` metadata references missing or empty files, or a custom license reference has no License-File | yes |
 
 Design notes:
 
 - `LEGACY_LICENSE` is a warning by default, not a failure. Most of PyPI
   predates PEP 639; failing every one of them would be noise, not signal.
   `--require-spdx` is the strict mode for projects that have decided to move.
-- A `License:` field containing `UNKNOWN` (or blank) counts as absent —
-  that's setuptools' default, not information.
+- Blank, `UNKNOWN`, `None`, `N/A`, `NA`, and `null` values in `License` or `License-Expression` count as absent, ignoring case and surrounding whitespace.
+- SPDX expression syntax is checked, but identifiers are not checked against the SPDX license list: unknown well-formed identifiers such as `FooBar-1.0` pass. Custom `LicenseRef-` and `AdditionRef-` identifiers require a `License-File`.
+- Empty license files do not count as usable when file sizes are available; references resolving only to empty files fail.
 - `License-File` values are matched explicitly by layout: wheels/installed
   dists expect them under `*.dist-info/licenses/` (PEP 639) or legacy
   `*.dist-info/`; sdists expect them project-root-relative under the top-level
@@ -96,8 +98,8 @@ Design notes:
 
 It checks the *presence and machine-readability* of license information, not
 its meaning. A passing result confirms that the expected license metadata
-fields and referenced files are present — `License-Expression` is checked for
-presence, but SPDX identifiers and expressions are not semantically validated.
+fields and referenced files are present — `License-Expression` syntax is validated,
+but SPDX identifiers are not checked against the SPDX list.
 It does not interpret license compatibility (can MIT depend on GPL?) or offer
 any legal interpretation. For "what does this license obligate me to do",
 use a real compliance tool — licenseproof just makes sure the artifact gives
